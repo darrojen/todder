@@ -1,0 +1,41 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+
+# hardhat
+packages/contracts/artifacts/
+packages/contracts/cache/
+packages/contracts/typechain-types/
+packages/contracts/deployments/*.json
+!packages/contracts/deployments/.gitkeep
+
+# backend
+packages/backend/dist/
+packages/backend/*.db
+packages/backend/*.db-journal
+packages/backend/data/
+
+# frontend
+packages/frontend/dist/
+packages/frontend/.vite/
+packages/frontend/*.tsbuildinfo
+
+# editor tooling — launch.json is shared, local settings are not
+.claude/settings.local.json
+
+# logs
+*.log
+npm-debug.log*
+
+# editors / os
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

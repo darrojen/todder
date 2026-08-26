@@ -1,0 +1,108 @@
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+@import "tailwindcss";
+
+/*
+ * Visual direction: a private ledger / safe-deposit room. Deep ink ground,
+ * brass accents, a warm serif for headings against a neutral UI sans. The
+ * intent is gravity — this app is about death and money, and it should not
+ * look like a generic SaaS dashboard.
+ */
+@theme {
+  --color-ink-950: #0b0d10;
+  --color-ink-900: #11141a;
+  --color-ink-850: #161a21;
+  --color-ink-800: #1d222b;
+  --color-ink-700: #2a303c;
+  --color-ink-600: #3b4351;
+  --color-ink-500: #565d69;
+  --color-ink-400: #737b88;
+  --color-ink-300: #9aa1ad;
+  --color-ink-200: #c8ccd4;
+  --color-ink-100: #e6e8ec;
+  --color-ink-50: #f4f5f7;
+
+  --color-brass-400: #d9a94a;
+  --color-brass-300: #e8c47c;
+  --color-brass-500: #b8862c;
+
+  --color-sage-400: #7fae8a;
+  --color-amber-warn: #d99a4a;
+  --color-crimson: #c9584f;
+
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-ink-950 text-ink-100 font-sans antialiased;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217, 169, 74, 0.07), transparent),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgba(127, 174, 138, 0.04), transparent);
+    background-attachment: fixed;
+    color: #e6e8ec;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+
+  /* Remove spinners on number inputs — percentage fields read cleaner without. */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-lg border border-ink-700/70 bg-ink-900/70 backdrop-blur-sm;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium tracking-wide text-ink-300 uppercase;
+  }
+
+  .field {
+    @apply w-full rounded-md border border-ink-700 bg-ink-850 px-3 py-2 text-sm text-ink-50
+           outline-none transition placeholder:text-ink-500
+           focus:border-brass-500 focus:ring-1 focus:ring-brass-500/40;
+  }
+
+  .mono {
+    @apply font-mono text-xs;
+  }
+}
+
+/*
+ * Buttons are `@utility` rather than plain `@layer components` classes because
+ * Tailwind v4 will only let `@apply` reference a real utility — the variants
+ * below all build on `btn`, which a component-layer class could not provide.
+ */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium
+         transition disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+@utility btn-primary {
+  @apply btn bg-brass-400 text-ink-950 hover:bg-brass-300;
+}
+
+@utility btn-ghost {
+  @apply btn border border-ink-700 text-ink-200 hover:border-ink-600 hover:bg-ink-850;
+}
+
+@utility btn-danger {
+  @apply btn border border-crimson/40 text-crimson hover:bg-crimson/10;
+}

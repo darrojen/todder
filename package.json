@@ -1,0 +1,25 @@
+{
+  "name": "todder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Todder — Bequest: blockchain-based digital inheritance & asset distribution protocol on HashKey Chain",
+  "license": "MIT",
+  "workspaces": [
+    "packages/contracts",
+    "packages/backend",
+    "packages/frontend"
+  ],
+  "scripts": {
+    "build": "npm run build -w contracts && npm run build -w backend && npm run build -w frontend",
+    "test": "npm run test -w contracts",
+    "node": "npm run node -w contracts",
+    "deploy:local": "npm run deploy:local -w contracts",
+    "deploy:testnet": "npm run deploy:testnet -w contracts",
+    "e2e:local": "npm run e2e:local -w contracts",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
