@@ -16,7 +16,7 @@ export const hskTestnet = defineChain({
   blockExplorers: {
     default: {
       name: "HashKey Testnet Explorer",
-      url: "https://hashkeychain-testnet-explorer.alt.technology",
+      url: "https://testnet-explorer.hskchain.net",
     },
   },
   testnet: true,
@@ -30,7 +30,7 @@ export const hskMainnet = defineChain({
     default: { http: ["https://mainnet.hsk.xyz"] },
   },
   blockExplorers: {
-    default: { name: "HashKey Explorer", url: "https://explorer.hsk.xyz" },
+    default: { name: "HashKey Explorer", url: "https://hsk.blockscout.com" },
   },
 });
 

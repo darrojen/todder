@@ -141,7 +141,7 @@
     font-family: Consolas, "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace;
     line-height: 1.05;
     white-space: pre;
-    overflow-x: auto;
+    overflow: hidden;
     user-select: none;
   }
 

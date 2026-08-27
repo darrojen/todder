@@ -19,6 +19,16 @@ export const REGISTRY_ABI = [
   "event CheckedIn(address indexed owner, address indexed caller, uint64 timestamp, bool recoveredFromLock)",
 ];
 
+/**
+ * Vault ABI — only the members the relayer needs to deliver a gasless claim and
+ * to sanity-check one before spending gas on it.
+ */
+export const VAULT_ABI = [
+  "function claimFor(address owner, address asset, address kin, uint256 deadline, bytes signature) returns (uint256)",
+  "function claimableOf(address owner, address asset, address kin) view returns (uint256)",
+  "function claimed(address owner, address asset, address kin) view returns (bool)",
+];
+
 export const PlanState = {
   0: "None",
   1: "Active",
@@ -43,6 +53,17 @@ export const registryRead = config.registryAddress
 export const registryWrite =
   canRelay && relayerWallet
     ? new ethers.Contract(config.registryAddress, REGISTRY_ABI, relayerWallet)
+    : undefined;
+
+/** Read-only vault handle. Undefined until VAULT_ADDRESS is configured. */
+export const vaultRead = config.vaultAddress
+  ? new ethers.Contract(config.vaultAddress, VAULT_ABI, provider)
+  : undefined;
+
+/** Write handle for delivering gasless claims (`claimFor`). */
+export const vaultWrite =
+  relayerWallet && config.vaultAddress
+    ? new ethers.Contract(config.vaultAddress, VAULT_ABI, relayerWallet)
     : undefined;
 
 export async function readState(owner: string): Promise<PlanStateName | "Unknown"> {
@@ -81,6 +102,71 @@ export async function submitPoke(owner: string): Promise<string | undefined> {
   } catch (err) {
     console.warn(`[chain] poke(${owner}) failed:`, err);
     return undefined;
+  }
+}
+
+/** True when the relayer can actually deliver gasless claims. */
+export const canRelayClaims = Boolean(vaultWrite);
+
+export interface ClaimForRequest {
+  owner: string;
+  asset: string;
+  kin: string;
+  deadline: string; // uint256 as decimal string
+  signature: string;
+}
+
+/**
+ * Deliver a Kin's pre-signed claim and pay the gas for it. The relayer is
+ * trustless here: `claimFor` verifies the EIP-712 signature on-chain and pays
+ * the recovered Kin, so the relayer can neither redirect funds nor forge a
+ * claim — it can only choose whether to broadcast one the Kin already signed.
+ */
+export async function submitClaimFor(req: ClaimForRequest): Promise<{ txHash: string; amount: string }> {
+  if (!vaultWrite) {
+    throw new Error("relayer not configured for claims — set RELAYER_PRIVATE_KEY and VAULT_ADDRESS in .env");
+  }
+
+  const args = [req.owner, req.asset, req.kin, BigInt(req.deadline), req.signature] as const;
+
+  // Simulate first so a bad signature / not-yet-distributable / already-claimed
+  // surfaces as a clean 4xx instead of a broadcast that burns gas and reverts.
+  let amount: bigint;
+  try {
+    amount = await vaultWrite.claimFor.staticCall(...args);
+  } catch (err) {
+    throw new ClaimRelayError(decodeClaimRevert(err));
+  }
+
+  const tx = await vaultWrite.claimFor(...args);
+  const receipt = await tx.wait();
+  return { txHash: receipt?.hash ?? tx.hash, amount: amount.toString() };
+}
+
+/** A claim that can never succeed (bad sig, wrong state) — a client error, not ours. */
+export class ClaimRelayError extends Error {}
+
+/** Map the vault's custom errors to human sentences for the API response. */
+function decodeClaimRevert(err: unknown): string {
+  const name =
+    (err as { revert?: { name?: string } })?.revert?.name ??
+    (err as { errorName?: string })?.errorName ??
+    "";
+  switch (name) {
+    case "SignatureExpired":
+      return "the signature has expired — sign a fresh claim";
+    case "InvalidSignature":
+      return "signature does not match the named beneficiary";
+    case "NotDistributable":
+      return "this plan is not distributable yet";
+    case "NotKin":
+      return "the signer is not a beneficiary of this plan";
+    case "AlreadyClaimed":
+      return "this share has already been claimed";
+    case "NothingToClaim":
+      return "there is nothing to claim for this asset";
+    default:
+      return "claim could not be relayed (it would revert on-chain)";
   }
 }
 

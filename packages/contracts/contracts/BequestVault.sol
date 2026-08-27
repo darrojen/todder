@@ -4,6 +4,7 @@ pragma solidity 0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 import {IBequestRegistry, State, Kin} from "./IBequestRegistry.sol";
 
@@ -36,6 +37,23 @@ contract BequestVault is ReentrancyGuard {
     address public constant NATIVE = address(0);
 
     uint16 private constant TOTAL_BPS = 10_000;
+
+    /// @dev EIP-712 typehash for a gasless claim authorisation signed by a Kin.
+    bytes32 private constant CLAIM_TYPEHASH =
+        keccak256("Claim(address owner,address asset,address kin,uint256 deadline)");
+
+    /*
+     * EIP-712 domain, hand-rolled rather than inherited from OpenZeppelin's
+     * {EIP712}. That base transitively pulls in utils/Bytes.sol, which uses the
+     * Cancun-only `mcopy` opcode; hand-rolling keeps this deployable on any
+     * EVM ≥ Shanghai without assuming HashKey Chain has Cancun activated. The
+     * separator is cached and rebuilt only if the chain id changes (a fork), so
+     * signatures stay bound to one chain. Domain = ("BequestVault","1").
+     */
+    bytes32 private constant _DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private immutable _cachedDomainSeparator;
+    uint256 private immutable _cachedChainId;
 
     IBequestRegistry public immutable registry;
 
@@ -73,10 +91,15 @@ contract BequestVault is ReentrancyGuard {
     error NothingToClaim();
     error InsufficientBalance();
     error NativeTransferFailed();
+    error SignatureExpired();
+    error InvalidSignature();
 
     constructor(address registry_) {
         if (registry_ == address(0)) revert ZeroAddress();
         registry = IBequestRegistry(registry_);
+
+        _cachedChainId = block.chainid;
+        _cachedDomainSeparator = _buildDomainSeparator();
     }
 
     // ---------------------------------------------------------------
@@ -160,11 +183,46 @@ contract BequestVault is ReentrancyGuard {
      *      Kin, and only once per (owner, asset, kin).
      */
     function claim(address owner, address asset) public nonReentrant returns (uint256 amount) {
+        return _claim(owner, asset, msg.sender);
+    }
+
+    /**
+     * @notice Gasless claim. A relayer submits a Kin's EIP-712 signature and pays
+     *         the gas; the funds still transfer to the Kin, never to the relayer.
+     *         This is what lets a beneficiary inherit with an empty wallet — the
+     *         common case, since the whole point is that they weren't planning
+     *         around this address.
+     * @dev The signature authorises exactly one (owner, asset, kin) payout and is
+     *      spent by the `claimed` mapping: a second submission reverts
+     *      AlreadyClaimed, so no separate nonce is needed. `deadline` bounds how
+     *      long a signature stays live. The relayer is trustless here — it can
+     *      only deliver a payout the Kin already authorised to their own address.
+     */
+    function claimFor(
+        address owner,
+        address asset,
+        address kin,
+        uint256 deadline,
+        bytes calldata signature
+    ) external nonReentrant returns (uint256 amount) {
+        if (block.timestamp > deadline) revert SignatureExpired();
+
+        bytes32 structHash = keccak256(abi.encode(CLAIM_TYPEHASH, owner, asset, kin, deadline));
+        address signer = ECDSA.recover(_hashTypedData(structHash), signature);
+        if (signer != kin) revert InvalidSignature();
+
+        return _claim(owner, asset, kin);
+    }
+
+    /// @dev Shared claim logic. `kin` is the authorised beneficiary and payee;
+    ///      callers must have already established that authorisation (msg.sender
+    ///      for {claim}, a verified signature for {claimFor}).
+    function _claim(address owner, address asset, address kin) private returns (uint256 amount) {
         if (!registry.isDistributable(owner)) revert NotDistributable();
 
-        uint16 bps = registry.sharesOf(owner, msg.sender);
+        uint16 bps = registry.sharesOf(owner, kin);
         if (bps == 0) revert NotKin();
-        if (claimed[owner][asset][msg.sender]) revert AlreadyClaimed();
+        if (claimed[owner][asset][kin]) revert AlreadyClaimed();
 
         uint256 snapshot = _takeSnapshot(owner, asset);
 
@@ -172,12 +230,12 @@ contract BequestVault is ReentrancyGuard {
         if (amount == 0) revert NothingToClaim();
 
         // Mark claimed and debit before transferring (checks-effects-interactions).
-        claimed[owner][asset][msg.sender] = true;
+        claimed[owner][asset][kin] = true;
         balanceOf[owner][asset] -= amount;
 
-        emit Claimed(owner, asset, msg.sender, amount, bps);
+        emit Claimed(owner, asset, kin, amount, bps);
 
-        _payout(asset, msg.sender, amount);
+        _payout(asset, kin, amount);
     }
 
     /**
@@ -232,6 +290,35 @@ contract BequestVault is ReentrancyGuard {
     // ---------------------------------------------------------------
     //                          internals
     // ---------------------------------------------------------------
+
+    /// @notice EIP-712 domain separator for this vault on this chain.
+    /// @dev Exposed so wallets/tooling can cross-check what they're signing.
+    function DOMAIN_SEPARATOR() external view returns (bytes32) {
+        return _domainSeparator();
+    }
+
+    function _domainSeparator() private view returns (bytes32) {
+        // Reuse the cached separator unless the chain forked under us.
+        return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
+    }
+
+    function _buildDomainSeparator() private view returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(
+                    _DOMAIN_TYPEHASH,
+                    keccak256(bytes("BequestVault")),
+                    keccak256(bytes("1")),
+                    block.chainid,
+                    address(this)
+                )
+            );
+    }
+
+    /// @dev EIP-712 digest: keccak256("\x19\x01" ‖ domainSeparator ‖ structHash).
+    function _hashTypedData(bytes32 structHash) private view returns (bytes32) {
+        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(), structHash));
+    }
 
     function _takeSnapshot(address owner, address asset) private returns (uint256 snapshot) {
         if (snapshotTaken[owner][asset]) return snapshotOf[owner][asset];

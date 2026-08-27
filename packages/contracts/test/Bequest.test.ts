@@ -438,6 +438,114 @@ describe("Bequest protocol", () => {
       expect(await vault.claimed(owner.address, await token.getAddress(), kin1.address)).to.equal(true);
     });
 
+    // ------------------------------------------------------- gasless claim (claimFor)
+
+    const CLAIM_TYPES = {
+      Claim: [
+        { name: "owner", type: "address" },
+        { name: "asset", type: "address" },
+        { name: "kin", type: "address" },
+        { name: "deadline", type: "uint256" },
+      ],
+    };
+
+    async function claimDomain(vault: { getAddress(): Promise<string> }) {
+      const { chainId } = await ethers.provider.getNetwork();
+      return {
+        name: "BequestVault",
+        version: "1",
+        chainId,
+        verifyingContract: await vault.getAddress(),
+      };
+    }
+
+    it("claimFor: relayer submits a kin's signature — the kin is paid, the relayer spends the gas", async () => {
+      const { vault, owner, kin1, relayer } = await loadFixture(fundedFixture);
+      await time.increase(INTERVAL + LOCK + 1);
+
+      const domain = await claimDomain(vault);
+      const deadline = BigInt(await time.latest()) + BigInt(DAY);
+      const value = { owner: owner.address, asset: NATIVE, kin: kin1.address, deadline };
+      const signature = await kin1.signTypedData(domain, CLAIM_TYPES, value);
+
+      // kin1's 60 lands with kin1; the relayer, not the beneficiary, moves the tx.
+      await expect(
+        vault.connect(relayer).claimFor(owner.address, NATIVE, kin1.address, deadline, signature),
+      ).to.changeEtherBalances([kin1, relayer], [ethers.parseEther("60"), 0n]);
+      expect(await vault.claimed(owner.address, NATIVE, kin1.address)).to.equal(true);
+
+      // The claimed mapping spends the signature: a replay reverts.
+      await expect(
+        vault.connect(relayer).claimFor(owner.address, NATIVE, kin1.address, deadline, signature),
+      ).to.be.revertedWithCustomError(vault, "AlreadyClaimed");
+    });
+
+    it("claimFor: an owner's own signature (claim) and a relayer's (claimFor) can't both spend the same share", async () => {
+      const { vault, owner, kin1, relayer } = await loadFixture(fundedFixture);
+      await time.increase(INTERVAL + LOCK + 1);
+
+      // kin1 claims directly first…
+      await vault.connect(kin1).claim(owner.address, NATIVE);
+
+      // …so a later gasless claim for the same (owner, asset, kin) is already spent.
+      const domain = await claimDomain(vault);
+      const deadline = BigInt(await time.latest()) + BigInt(DAY);
+      const signature = await kin1.signTypedData(domain, CLAIM_TYPES, {
+        owner: owner.address,
+        asset: NATIVE,
+        kin: kin1.address,
+        deadline,
+      });
+      await expect(
+        vault.connect(relayer).claimFor(owner.address, NATIVE, kin1.address, deadline, signature),
+      ).to.be.revertedWithCustomError(vault, "AlreadyClaimed");
+    });
+
+    it("claimFor: rejects an expired deadline, a forged signer, and a signer who isn't kin", async () => {
+      const { vault, owner, kin1, stranger, relayer } = await loadFixture(fundedFixture);
+      await time.increase(INTERVAL + LOCK + 1);
+      const domain = await claimDomain(vault);
+
+      // Expired deadline.
+      const past = BigInt(await time.latest()) - 1n;
+      const expiredSig = await kin1.signTypedData(domain, CLAIM_TYPES, {
+        owner: owner.address,
+        asset: NATIVE,
+        kin: kin1.address,
+        deadline: past,
+      });
+      await expect(
+        vault.connect(relayer).claimFor(owner.address, NATIVE, kin1.address, past, expiredSig),
+      ).to.be.revertedWithCustomError(vault, "SignatureExpired");
+
+      const deadline = BigInt(await time.latest()) + BigInt(DAY);
+
+      // A stranger signs but the call names kin1 as the beneficiary — recovered
+      // signer != kin, so it's rejected before any payout logic runs.
+      const forgedSig = await stranger.signTypedData(domain, CLAIM_TYPES, {
+        owner: owner.address,
+        asset: NATIVE,
+        kin: kin1.address,
+        deadline,
+      });
+      await expect(
+        vault.connect(relayer).claimFor(owner.address, NATIVE, kin1.address, deadline, forgedSig),
+      ).to.be.revertedWithCustomError(vault, "InvalidSignature");
+
+      // A correctly-signed request from someone who simply isn't a beneficiary.
+      const strangerSig = await stranger.signTypedData(domain, CLAIM_TYPES, {
+        owner: owner.address,
+        asset: NATIVE,
+        kin: stranger.address,
+        deadline,
+      });
+      await expect(
+        vault
+          .connect(relayer)
+          .claimFor(owner.address, NATIVE, stranger.address, deadline, strangerSig),
+      ).to.be.revertedWithCustomError(vault, "NotKin");
+    });
+
     it("claimableOf reports 0 before distribution and after claiming", async () => {
       const { vault, owner, kin1 } = await loadFixture(fundedFixture);
       expect(await vault.claimableOf(owner.address, NATIVE, kin1.address)).to.equal(0);

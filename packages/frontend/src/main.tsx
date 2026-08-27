@@ -20,7 +20,12 @@ const queryClient = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <WagmiProvider config={wagmiConfig}>
+    {/*
+     * reconnectOnMount is off so a fresh load starts with NO wallet connected —
+     * the user opts in every session by clicking Connect. (wagmi otherwise
+     * silently re-attaches the last connector on mount.)
+     */}
+    <WagmiProvider config={wagmiConfig} reconnectOnMount={false}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <App />

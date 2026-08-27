@@ -1,7 +1,8 @@
 import cors from "cors";
 import express from "express";
 import { canRelay, config, hasEmail, hasTwilio } from "./config";
-import { checkRelayerAuthorisation, relayerWallet } from "./chain";
+import { canRelayClaims, checkRelayerAuthorisation, relayerWallet } from "./chain";
+import { claimRouter } from "./routes/claim";
 import { ownersRouter } from "./routes/owners";
 import { verifyRouter } from "./routes/verify";
 import { startWatcher } from "./watcher";
@@ -16,6 +17,7 @@ app.get("/health", (_req, res) => {
     ok: true,
     mockMode: config.mockMode,
     relayerConfigured: canRelay,
+    claimRelayConfigured: canRelayClaims,
     relayerAddress: relayerWallet?.address ?? null,
     providers: { twilio: hasTwilio, email: hasEmail },
     registryAddress: config.registryAddress || null,
@@ -34,6 +36,7 @@ app.get("/api/config", (_req, res) => {
 
 app.use("/api/owners", ownersRouter);
 app.use("/api/verify", verifyRouter);
+app.use("/api/claim", claimRouter);
 
 app.use((_req, res) => res.status(404).json({ error: "not found" }));
 

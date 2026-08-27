@@ -52,6 +52,7 @@ export interface HealthResponse {
   ok: boolean;
   mockMode: boolean;
   relayerConfigured: boolean;
+  claimRelayConfigured: boolean;
   relayerAddress: string | null;
   providers: { twilio: boolean; email: boolean };
   registryAddress: string | null;
@@ -84,6 +85,23 @@ export const api = {
 
   submit: (body: { challengeId?: string; owner?: string; phonePart?: string; emailPart?: string; code?: string }) =>
     request<{ ok: true; txHash: string; owner: string }>("/api/verify/submit", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /**
+   * Gasless claim: the Kin signs an EIP-712 `Claim` in their wallet (free) and
+   * the relayer submits `claimFor`, paying the gas. Funds go to the Kin, so the
+   * relayer is trustless here — it can only broadcast what the Kin authorised.
+   */
+  claimRelay: (body: {
+    owner: string;
+    asset: string;
+    kin: string;
+    deadline: string;
+    signature: string;
+  }) =>
+    request<{ ok: true; txHash: string; amount: string }>("/api/claim/relay", {
       method: "POST",
       body: JSON.stringify(body),
     }),

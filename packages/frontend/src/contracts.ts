@@ -22,6 +22,7 @@ export const VAULT_ABI = parseAbi([
   "function depositERC20(address token, uint256 amount)",
   "function withdraw(address asset, uint256 amount)",
   "function claim(address owner, address asset) returns (uint256)",
+  "function claimFor(address owner, address asset, address kin, uint256 deadline, bytes signature) returns (uint256)",
   "function claimAll(address owner) returns (uint256)",
   "function balanceOf(address owner, address asset) view returns (uint256)",
   "function claimableOf(address owner, address asset, address kin) view returns (uint256)",
