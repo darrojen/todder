@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
+import { ConnectButton } from "../components/ConnectButton";
+import { EmptyState } from "../components/EmptyState";
 import { api, type InitiateResponse, type OwnerStatus } from "../lib/api";
 
 /**
@@ -70,81 +72,90 @@ export function Verify() {
 
   if (!isConnected) {
     return (
-      <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="mb-2 text-2xl text-ink-50">Connect your wallet</h1>
-        <p className="text-sm text-ink-300">Connect the wallet that owns the plan you're verifying.</p>
-      </div>
+      <EmptyState
+        title="Connect your wallet"
+        body="Connect the wallet that owns the plan you're verifying."
+        action={<ConnectButton />}
+      />
     );
   }
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <header>
-        <h1 className="text-3xl text-ink-50">Verify you're well</h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink-300">
-          A six-digit code is split across your channels: the first three digits go to your phone (voice call
-          and SMS), the last three to your email. Enter both halves to reset your check-in timer.
+        <h1 className="text-2xl font-semibold tracking-tight text-gray-1000 sm:text-3xl">
+          Verify you're well
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-gray-900 sm:text-sm">
+          A six-digit code is split across your channels: the first three digits go to your phone
+          (voice call and SMS), the last three to your email. Enter both halves to reset your
+          check-in timer.
         </p>
       </header>
 
       {status && (
-        <div className="panel p-4 text-xs text-ink-300">
-          <div className="flex justify-between">
-            <span>Plan state</span>
-            <span className="text-ink-50">{status.state}</span>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <span>Channels on file</span>
-            <span className="text-ink-50">
-              {status.channels.length ? status.channels.join(" + ") : "none — register contact details"}
-            </span>
-          </div>
+        <div className="list">
+          <StatusRow label="Plan state" value={status.state} />
+          <StatusRow
+            label="Channels on file"
+            value={
+              status.channels.length ? status.channels.join(" + ") : "none — register contact details"
+            }
+          />
           {status.pendingVerification && (
-            <div className="mt-1 flex justify-between">
-              <span>Pending code expires</span>
-              <span className="text-ink-50">
-                {new Date(status.pendingVerification.expiresAt).toLocaleTimeString()}
-              </span>
-            </div>
+            <StatusRow
+              label="Pending code expires"
+              value={new Date(status.pendingVerification.expiresAt).toLocaleTimeString()}
+            />
           )}
         </div>
       )}
 
-      <section className="panel p-6">
-        <button className="btn-ghost mb-5 w-full" onClick={handleRequest} disabled={busy}>
+      <section className="panel p-4 sm:p-6">
+        <button className="btn-secondary mb-5 w-full" onClick={handleRequest} disabled={busy}>
           {busy ? "Working…" : "Send me a new code"}
         </button>
 
         {challenge?.mock && (
-          <div className="mb-5 rounded-md border border-brass-500/40 bg-brass-400/5 p-3 text-xs">
-            <p className="mb-1 font-semibold text-brass-300">MOCK MODE — no messages were actually sent</p>
-            <p className="text-ink-200">
-              Full code <span className="mono text-brass-300">{challenge.mock.fullCode}</span> · phone half{" "}
-              <span className="mono">{challenge.mock.parts.phone ?? "—"}</span> · email half{" "}
-              <span className="mono">{challenge.mock.parts.email ?? "—"}</span>
+          <div className="mb-5 rounded-md border border-blue/30 bg-blue/[0.06] p-3">
+            <p className="mb-2 font-mono text-[10px] tracking-[0.12em] text-blue uppercase">
+              mock mode · no messages were sent
+            </p>
+            <p className="font-mono text-xs leading-relaxed text-gray-900">
+              full <span className="text-gray-1000">{challenge.mock.fullCode}</span> · phone{" "}
+              <span className="text-gray-1000">{challenge.mock.parts.phone ?? "—"}</span> · email{" "}
+              <span className="text-gray-1000">{challenge.mock.parts.email ?? "—"}</span>
             </p>
           </div>
         )}
 
         {challenge && !challenge.mock && (
-          <ul className="mb-5 space-y-1 text-xs text-ink-300">
+          <ul className="mb-5 space-y-1.5">
             {challenge.channels.map((c) => (
-              <li key={c.kind}>
-                {c.ok ? "✓" : "✗"} {c.kind} → {c.target} ({c.position})
+              <li key={c.kind} className="flex gap-2 font-mono text-xs text-gray-900">
+                <span className={`shrink-0 ${c.ok ? "text-green" : "text-red"}`}>
+                  {c.ok ? "✓" : "✗"}
+                </span>
+                {/* A long email address is the common case here — wrap it rather
+                    than pushing the panel wider than the viewport. */}
+                <span className="min-w-0 break-all">
+                  {c.kind} → {c.target} ({c.position})
+                </span>
               </li>
             ))}
           </ul>
         )}
 
-        <div className={`grid gap-4 ${singleChannel ? "" : "sm:grid-cols-2"}`}>
+        <div className={`grid gap-4 ${singleChannel ? "" : "grid-cols-2"}`}>
           <div>
             <label className="label" htmlFor="phonePart">
               {singleChannel ? "Full code" : "From your phone"}
             </label>
             <input
               id="phonePart"
-              className="field text-center font-mono text-lg tracking-[0.4em]"
+              className="field h-14 text-center font-mono text-xl tracking-[0.35em] sm:h-14 sm:text-xl"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={singleChannel ? 6 : 3}
               placeholder={singleChannel ? "000000" : "000"}
               value={phonePart}
@@ -159,8 +170,9 @@ export function Verify() {
               </label>
               <input
                 id="emailPart"
-                className="field text-center font-mono text-lg tracking-[0.4em]"
+                className="field h-14 text-center font-mono text-xl tracking-[0.35em] sm:h-14 sm:text-xl"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 maxLength={3}
                 placeholder="000"
                 value={emailPart}
@@ -171,27 +183,43 @@ export function Verify() {
         </div>
 
         <button
-          className="btn-primary mt-5 w-full py-3"
+          className="btn-primary mt-5 h-12 w-full sm:h-11"
           onClick={handleSubmit}
           disabled={busy || (!phonePart && !emailPart)}
         >
           {busy ? "Verifying…" : "Submit code"}
         </button>
 
-        {error && <p className="mt-3 text-sm text-crimson">{error}</p>}
+        {error && <p className="mt-4 text-xs leading-relaxed text-red">{error}</p>}
 
         {result && (
-          <div className="mt-4 rounded-md border border-sage-400/40 bg-sage-400/5 p-3 text-xs">
-            <p className="font-semibold text-sage-400">Verified — your timer has been reset.</p>
-            <p className="mono mt-1 break-all text-ink-300">tx {result.txHash}</p>
+          <div className="mt-4 rounded-md border border-green/30 bg-green/[0.06] p-3">
+            <p className="text-xs font-medium text-green">Verified — your timer has been reset.</p>
+            <p className="mt-1.5 font-mono text-[11px] break-all text-gray-600">
+              tx {result.txHash}
+            </p>
           </div>
         )}
       </section>
 
-      <p className="text-xs leading-relaxed text-ink-500">
-        Can't get a code? Your wallet's direct check-in on the dashboard always works and needs no phone,
-        email, or relayer.
+      <p className="text-xs leading-relaxed text-gray-600">
+        Can't get a code? Your wallet's direct check-in on the dashboard always works and needs no
+        phone, email, or relayer.
       </p>
+    </div>
+  );
+}
+
+function StatusRow({ label, value }: { label: string; value: string }) {
+  /*
+   * Wraps instead of truncating. These values are short prose ("none — register
+   * contact details", "sms + email"), not addresses, so clipping them to fit a
+   * 375px row hides the one thing the row exists to say.
+   */
+  return (
+    <div className="row flex-wrap gap-y-1">
+      <span className="text-xs text-gray-600">{label}</span>
+      <span className="font-mono text-xs text-gray-1000">{value}</span>
     </div>
   );
 }

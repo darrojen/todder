@@ -1,5 +1,7 @@
 import { defineChain } from "viem";
 
+import { ENV_CHAIN_ID_RAW, ENV_RPC_URL } from "./env";
+
 /**
  * HashKey Chain — an OP Stack L2 whose native gas token is HSK, not ETH.
  * That distinction matters: every "native balance" in this app is HSK.
@@ -9,7 +11,7 @@ export const hskTestnet = defineChain({
   name: "HashKey Chain Testnet",
   nativeCurrency: { name: "HashKey Platform Token", symbol: "HSK", decimals: 18 },
   rpcUrls: {
-    default: { http: [import.meta.env.VITE_HSK_RPC_URL || "https://testnet.hsk.xyz"] },
+    default: { http: [ENV_RPC_URL] },
   },
   blockExplorers: {
     default: {
@@ -52,7 +54,16 @@ function parseChainId(raw: string | undefined): SupportedChainId {
   return match ? match.id : hskTestnet.id;
 }
 
-export const activeChainId = parseChainId(import.meta.env.VITE_CHAIN_ID);
+/**
+ * The chain this build was configured for. Developer mode can override it at
+ * runtime, so application code should read `useTargetChain()` from
+ * `settings.ts` rather than this — it is the default, not the answer.
+ */
+export const activeChainId = parseChainId(ENV_CHAIN_ID_RAW || undefined);
+
+export function chainName(chainId: number): string {
+  return supportedChains.find((c) => c.id === chainId)?.name ?? `chain ${chainId}`;
+}
 
 export function explorerTxUrl(chainId: number, hash: string): string {
   const chain = supportedChains.find((c) => c.id === chainId);

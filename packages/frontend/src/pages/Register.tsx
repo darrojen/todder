@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { isAddress } from "viem";
 import { useAccount, useSignMessage, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import { Link } from "react-router-dom";
 
+import { ConnectButton } from "../components/ConnectButton";
 import { Disclaimer } from "../components/Disclaimer";
-import { REGISTRY_ABI, REGISTRY_ADDRESS, contractsConfigured } from "../contracts";
+import { EmptyState } from "../components/EmptyState";
+import { REGISTRY_ABI } from "../contracts";
 import { api } from "../lib/api";
 import { INTERVAL_PRESETS, LOCK_PRESETS, formatDuration, percentToBps } from "../lib/format";
+import { useContracts } from "../settings";
 import { explorerTxUrl } from "../chains";
 
 interface KinRow {
@@ -16,6 +20,7 @@ interface KinRow {
 
 export function Register() {
   const { address, isConnected, chainId } = useAccount();
+  const contracts = useContracts();
 
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -71,7 +76,7 @@ export function Register() {
 
   const contactReady = Boolean(contactHash);
   const canSubmit =
-    isConnected && contractsConfigured && contactReady && kinProblems.length === 0 && !txPending && !confirming;
+    isConnected && contracts.configured && contactReady && kinProblems.length === 0 && !txPending && !confirming;
 
   // ------------------------------------------------------------- handlers
 
@@ -107,7 +112,7 @@ export function Register() {
   async function handleRegister() {
     if (!contactHash) return;
     await writeContractAsync({
-      address: REGISTRY_ADDRESS,
+      address: contracts.registry.value as `0x${string}`,
       abi: REGISTRY_ABI,
       functionName: "register",
       args: [
@@ -124,71 +129,68 @@ export function Register() {
 
   if (!isConnected) {
     return (
-      <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="mb-2 text-2xl text-ink-50">Connect your wallet</h1>
-        <p className="text-sm text-ink-300">
-          Registering a plan binds it to your wallet address. Connect to continue.
-        </p>
-      </div>
+      <EmptyState
+        title="Connect your wallet"
+        body="Registering a plan binds it to your wallet address. Connect to continue."
+        action={<ConnectButton />}
+      />
     );
   }
 
   if (confirmed) {
     return (
-      <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="mb-2 text-2xl text-ink-50">Your plan is active</h1>
-        <p className="mb-4 text-sm text-ink-300">
-          Your first check-in is due in {formatDuration(interval)}. Next: deposit assets from the dashboard.
-        </p>
-        {txHash && chainId && (
-          <a
-            className="mono mb-4 block text-brass-400 hover:underline"
-            href={explorerTxUrl(chainId, txHash)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            View transaction
-          </a>
-        )}
-        <Link to="/dashboard" className="btn-primary">
-          Go to dashboard
-        </Link>
-      </div>
+      <EmptyState
+        title="Your plan is active"
+        body={`Your first check-in is due in ${formatDuration(interval)}. Next: deposit assets from the dashboard.`}
+        action={
+          <div className="flex flex-col items-center gap-4">
+            <Link to="/dashboard" className="btn-primary">
+              Go to dashboard
+            </Link>
+            {txHash && chainId && (
+              <a
+                className="font-mono text-xs text-gray-600 underline decoration-gray-500 underline-offset-4 hover:text-gray-1000"
+                href={explorerTxUrl(chainId, txHash)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                View transaction ↗
+              </a>
+            )}
+          </div>
+        }
+      />
     );
   }
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header>
-        <h1 className="text-3xl text-ink-50">Create your plan</h1>
-        <p className="mt-2 text-sm text-ink-300">
-          Three things: how you'll prove you're alive, how long your assets stay frozen if you miss, and who
-          inherits what.
+        <h1 className="text-2xl font-semibold tracking-tight text-gray-1000 sm:text-3xl">
+          Create your plan
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-gray-900 sm:text-sm">
+          Three things: how you'll prove you're alive, how long your assets stay frozen if you miss,
+          and who inherits what.
         </p>
       </header>
 
       {/* -------------------------------------------------- step 1: contact */}
-      <section className="panel p-6">
-        <div className="mb-4 flex items-baseline gap-3">
-          <span className="font-display text-2xl text-ink-700">1</span>
-          <h2 className="text-xl text-ink-50">Contact details</h2>
-          {contactReady && <span className="text-xs text-sage-400">saved ✓</span>}
-        </div>
-
-        <p className="mb-4 text-xs leading-relaxed text-ink-400">
-          Your phone and email are stored off-chain by the verification service. Only a hash commitment goes
-          on-chain — a public contract would leak these forever. Provide both to get the split two-factor
-          code; provide one and it falls back to sending the full code to that single channel.
-        </p>
-
-        <div className="grid gap-4 sm:grid-cols-2">
+      <Step
+        index="01"
+        title="Contact details"
+        badge={contactReady ? <Saved /> : undefined}
+        hint="Your phone and email are stored off-chain by the verification service. Only a hash commitment goes on-chain — a public contract would leak these forever. Provide both to get the split two-factor code; provide one and it falls back to sending the full code to that single channel."
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="phone">
               Phone (E.164)
             </label>
             <input
               id="phone"
-              className="field"
+              className="field font-mono"
+              inputMode="tel"
               placeholder="+15551234567"
               value={phone}
               onChange={(e) => {
@@ -196,7 +198,7 @@ export function Register() {
                 setContactHash(undefined);
               }}
             />
-            <p className="mt-1 text-[11px] text-ink-500">Receives a voice call and an SMS.</p>
+            <p className="mt-2 text-[11px] text-gray-600">Receives a voice call and an SMS.</p>
           </div>
           <div>
             <label className="label" htmlFor="email">
@@ -205,6 +207,9 @@ export function Register() {
             <input
               id="email"
               className="field"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
               placeholder="you@example.com"
               value={email}
               onChange={(e) => {
@@ -212,28 +217,27 @@ export function Register() {
                 setContactHash(undefined);
               }}
             />
-            <p className="mt-1 text-[11px] text-ink-500">Receives the other half of the code.</p>
+            <p className="mt-2 text-[11px] text-gray-600">Receives the other half of the code.</p>
           </div>
         </div>
 
-        <div className="mt-4 flex items-center gap-3">
-          <button className="btn-ghost" onClick={handleSaveContact} disabled={contactBusy}>
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <button className="btn-secondary" onClick={handleSaveContact} disabled={contactBusy}>
             {contactBusy ? "Waiting for signature…" : contactReady ? "Re-sign & update" : "Sign & save"}
           </button>
-          {contactHash && <span className="mono truncate text-ink-500">hash {contactHash.slice(0, 18)}…</span>}
+          {contactHash && (
+            <span className="truncate font-mono text-[11px] text-gray-600">
+              hash {contactHash.slice(0, 18)}…
+            </span>
+          )}
         </div>
 
-        {contactError && <p className="mt-3 text-sm text-crimson">{contactError}</p>}
-      </section>
+        {contactError && <p className="mt-4 text-xs text-red">{contactError}</p>}
+      </Step>
 
       {/* ------------------------------------------------- step 2: schedule */}
-      <section className="panel p-6">
-        <div className="mb-4 flex items-baseline gap-3">
-          <span className="font-display text-2xl text-ink-700">2</span>
-          <h2 className="text-xl text-ink-50">Timing</h2>
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2">
+      <Step index="02" title="Timing">
+        <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="interval">
               Check-in interval
@@ -250,7 +254,7 @@ export function Register() {
                 </option>
               ))}
             </select>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-500">
+            <p className="mt-2 text-[11px] leading-relaxed text-gray-600">
               How often you must prove you're well. Miss it and the vault freezes.
             </p>
           </div>
@@ -271,76 +275,99 @@ export function Register() {
                 </option>
               ))}
             </select>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-500">
+            <p className="mt-2 text-[11px] leading-relaxed text-gray-600">
               Your buffer after a miss. Verify within this window and everything resets.
             </p>
           </div>
         </div>
 
-        <p className="mt-4 rounded-md border border-ink-700 bg-ink-850/60 p-3 text-xs leading-relaxed text-ink-300">
-          Worst case, your Kin wait{" "}
-          <strong className="text-ink-50">{formatDuration(interval + lockPeriod)}</strong> from your last
-          check-in before they can claim. Choose a lock period long enough to survive a hospital stay or a
-          lost phone.
-        </p>
-      </section>
+        <div className="mt-5 rounded-md border border-gray-200 bg-gray-100 p-3">
+          <p className="text-xs leading-relaxed text-gray-900">
+            Worst case, your Kin wait{" "}
+            <strong className="font-mono text-gray-1000">
+              {formatDuration(interval + lockPeriod)}
+            </strong>{" "}
+            from your last check-in before they can claim. Choose a lock period long enough to
+            survive a hospital stay or a lost phone.
+          </p>
+        </div>
+      </Step>
 
       {/* ----------------------------------------------------- step 3: kin */}
-      <section className="panel p-6">
-        <div className="mb-4 flex items-baseline gap-3">
-          <span className="font-display text-2xl text-ink-700">3</span>
-          <h2 className="text-xl text-ink-50">Beneficiaries</h2>
+      <Step
+        index="03"
+        title="Beneficiaries"
+        badge={
           <span
-            className={`ml-auto text-sm tabular-nums ${
-              totalBps === 10_000 ? "text-sage-400" : "text-amber-warn"
+            className={`font-mono text-xs tabular-nums ${
+              totalBps === 10_000 ? "text-green" : "text-amber"
             }`}
           >
             {(totalBps / 100).toFixed(2)}% / 100%
           </span>
-        </div>
-
-        <div className="space-y-3">
+        }
+      >
+        <div className="space-y-2">
           {kin.map((row, index) => (
-            <div key={index} className="flex gap-3">
+            /*
+             * Mobile wraps the address onto its own full-width line with the
+             * share and remove control beneath it — three controls on one 375px
+             * row leaves the address field unusably narrow. From `sm` up it
+             * collapses back to a single row.
+             */
+            <div
+              key={index}
+              className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 p-2 sm:flex-nowrap sm:rounded-none sm:border-0 sm:p-0"
+            >
               <input
-                className="field flex-1"
+                className="field w-full font-mono sm:w-auto sm:flex-1"
                 placeholder="0x… beneficiary wallet"
+                spellCheck={false}
+                autoCapitalize="none"
                 value={row.address}
                 onChange={(e) =>
                   setKin((rows) => rows.map((r, i) => (i === index ? { ...r, address: e.target.value } : r)))
                 }
               />
-              <div className="relative w-28">
+              <div className="relative w-28 shrink-0">
                 <input
-                  className="field pr-7 text-right"
+                  className="field pr-8 text-right font-mono"
                   type="number"
                   min="0"
                   max="100"
                   step="0.01"
+                  aria-label={`Beneficiary ${index + 1} share`}
                   value={row.percent}
                   onChange={(e) =>
                     setKin((rows) => rows.map((r, i) => (i === index ? { ...r, percent: e.target.value } : r)))
                   }
                 />
-                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-ink-500">
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-sm text-gray-600">
                   %
                 </span>
               </div>
               <button
-                className="btn-ghost px-3"
+                className="btn-ghost w-11 shrink-0 px-0 sm:w-9"
                 onClick={() => setKin((rows) => rows.filter((_, i) => i !== index))}
                 disabled={kin.length <= 1}
                 aria-label={`Remove beneficiary ${index + 1}`}
               >
-                ×
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <path
+                    d="M3 3l8 8m0-8l-8 8"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             </div>
           ))}
         </div>
 
-        <div className="mt-4 flex gap-3">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button
-            className="btn-ghost"
+            className="btn-secondary"
             onClick={() => setKin((rows) => [...rows, { address: "", percent: "0" }])}
           >
             + Add beneficiary
@@ -365,18 +392,21 @@ export function Register() {
         </div>
 
         {kinProblems.length > 0 && (
-          <ul className="mt-4 space-y-1 text-xs text-amber-warn">
+          <ul className="mt-4 space-y-1.5">
             {kinProblems.map((problem) => (
-              <li key={problem}>• {problem}</li>
+              <li key={problem} className="flex gap-2 text-xs text-amber">
+                <span className="font-mono text-gray-500 select-none">!</span>
+                {problem}
+              </li>
             ))}
           </ul>
         )}
-      </section>
+      </Step>
 
       <Disclaimer />
 
-      <div className="flex flex-col gap-3">
-        <button className="btn-primary w-full py-3" onClick={handleRegister} disabled={!canSubmit}>
+      <div className="sticky bottom-0 -mx-4 border-t border-gray-200 bg-bg/90 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <button className="btn-primary h-12 w-full sm:h-11" onClick={handleRegister} disabled={!canSubmit}>
           {txPending
             ? "Confirm in your wallet…"
             : confirming
@@ -385,8 +415,51 @@ export function Register() {
                 ? "Save your contact details first"
                 : "Register plan"}
         </button>
-        {txError && <p className="text-sm text-crimson">{txError.message}</p>}
+        {txError && <p className="mt-3 text-xs leading-relaxed text-red">{txError.message}</p>}
       </div>
     </div>
+  );
+}
+
+function Step({
+  index,
+  title,
+  badge,
+  hint,
+  children,
+}: {
+  index: string;
+  title: string;
+  badge?: ReactNode;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="panel p-4 sm:p-6">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="font-mono text-[11px] text-gray-500">{index}</span>
+        <h2 className="text-sm font-medium text-gray-1000">{title}</h2>
+        {badge && <span className="ml-auto">{badge}</span>}
+      </div>
+      {hint && <p className="mb-5 max-w-2xl text-xs leading-relaxed text-gray-600">{hint}</p>}
+      {children}
+    </section>
+  );
+}
+
+function Saved() {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-green">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        <path
+          d="M2.5 6.5l2.5 2.5 4.5-5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      saved
+    </span>
   );
 }

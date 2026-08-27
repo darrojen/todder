@@ -1,3 +1,5 @@
+import { formatUnits } from "viem";
+
 /** Human-readable duration from seconds, e.g. "29d 23h" or "4m 12s". */
 export function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds)) return "—";
@@ -17,6 +19,27 @@ export function formatDuration(totalSeconds: number): string {
 export function shortAddress(address?: string): string {
   if (!address) return "—";
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+/**
+ * Token amount trimmed for display. `formatUnits` is exact, which means an
+ * awkward wei value renders as "1.000000000000000001" — 20 characters that blow
+ * out of every fixed-width row and metric tile on a 375px screen. Round for the
+ * eye and keep the exact string in a `title` for anyone who needs it.
+ */
+export function formatAmount(value: bigint, decimals = 18, maxFractionDigits = 6): string {
+  const exact = formatUnits(value, decimals);
+  const [whole, fraction = ""] = exact.split(".");
+  if (!fraction) return whole;
+
+  const trimmed = fraction.slice(0, maxFractionDigits).replace(/0+$/, "");
+  if (!trimmed) {
+    // Non-zero, but everything visible rounded away — say so rather than lying
+    // with a flat "0".
+    return value === 0n ? whole : `~${whole}`;
+  }
+  const truncated = fraction.length > trimmed.length;
+  return `${whole}.${trimmed}${truncated ? "…" : ""}`;
 }
 
 /** Basis points -> percent string, trimming trailing zeros ("6000" -> "60%"). */

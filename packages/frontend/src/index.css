@@ -1,57 +1,71 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap");
 @import "tailwindcss";
 
 /*
- * Visual direction: a private ledger / safe-deposit room. Deep ink ground,
- * brass accents, a warm serif for headings against a neutral UI sans. The
- * intent is gravity — this app is about death and money, and it should not
- * look like a generic SaaS dashboard.
+ * Visual direction: Vercel's Geist system, with the terminal accent that
+ * skills.sh layers on top of it.
+ *
+ *   - Pure black ground (#000), one raised surface (#0a0a0a), nothing else.
+ *   - 1px hairline borders do all the separating. No shadows, no blur, no
+ *     gradients except a single masked grid behind the hero.
+ *   - Monochrome first. Colour is reserved for state (green/amber/red) and
+ *     never used decoratively.
+ *   - Geist Sans for prose, Geist Mono for anything a machine produced —
+ *     addresses, amounts, hashes, countdowns, codes.
+ *
+ * The greys below are the real `--ds-gray-*` dark values from Vercel's
+ * stylesheet, including the non-monotonic 600/700/800 steps. Read the scale as
+ * "100 sits nearest the background, 1000 is highest-contrast text".
  */
 @theme {
-  --color-ink-950: #0b0d10;
-  --color-ink-900: #11141a;
-  --color-ink-850: #161a21;
-  --color-ink-800: #1d222b;
-  --color-ink-700: #2a303c;
-  --color-ink-600: #3b4351;
-  --color-ink-500: #565d69;
-  --color-ink-400: #737b88;
-  --color-ink-300: #9aa1ad;
-  --color-ink-200: #c8ccd4;
-  --color-ink-100: #e6e8ec;
-  --color-ink-50: #f4f5f7;
+  --color-bg: #000000;
+  --color-surface: #0a0a0a;
 
-  --color-brass-400: #d9a94a;
-  --color-brass-300: #e8c47c;
-  --color-brass-500: #b8862c;
+  --color-gray-100: #1a1a1a;
+  --color-gray-200: #1f1f1f;
+  --color-gray-300: #292929;
+  --color-gray-400: #2e2e2e;
+  --color-gray-500: #454545;
+  --color-gray-600: #878787;
+  --color-gray-700: #8f8f8f;
+  --color-gray-800: #7d7d7d;
+  --color-gray-900: #a0a0a0;
+  --color-gray-1000: #ededed;
 
-  --color-sage-400: #7fae8a;
-  --color-amber-warn: #d99a4a;
-  --color-crimson: #c9584f;
+  /* Dimmed white for the hover state of a white-filled button. */
+  --color-hi-dim: #cfcfcf;
 
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-blue: #0070f3;
+  --color-blue-dim: #0059c9;
+  --color-green: #00d294;
+  --color-amber: #ffb200;
+  --color-red: #ff6568;
+
+  --font-sans:
+    "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
 
 @layer base {
   html {
     color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-ink-950 text-ink-100 font-sans antialiased;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217, 169, 74, 0.07), transparent),
-      radial-gradient(ellipse 60% 40% at 100% 100%, rgba(127, 174, 138, 0.04), transparent);
-    background-attachment: fixed;
-    color: #e6e8ec;
+    @apply bg-bg text-gray-1000 font-sans antialiased;
   }
 
   h1,
   h2,
   h3 {
-    @apply font-display tracking-tight;
+    @apply font-medium tracking-tight;
+  }
+
+  ::selection {
+    background: var(--color-blue);
+    color: #fff;
   }
 
   /* Remove spinners on number inputs — percentage fields read cleaner without. */
@@ -67,21 +81,86 @@
 
 @layer components {
   .panel {
-    @apply rounded-lg border border-ink-700/70 bg-ink-900/70 backdrop-blur-sm;
+    @apply rounded-lg border border-gray-200 bg-surface;
   }
 
+  /* Form label: sentence case at 13px. Geist never shouts. */
   .label {
-    @apply mb-1.5 block text-xs font-medium tracking-wide text-ink-300 uppercase;
+    @apply mb-2 block text-[13px] font-medium text-gray-900;
   }
 
+  /*
+   * Micro-caption above a number — the skills.sh table-header treatment.
+   * This is the only place uppercase tracking is allowed.
+   */
+  .eyebrow {
+    @apply font-mono text-[10px] tracking-[0.12em] text-gray-600 uppercase;
+  }
+
+  /*
+   * 16px on mobile so iOS Safari doesn't zoom the viewport on focus, 14px from
+   * `sm` up where Geist's denser control size belongs.
+   */
   .field {
-    @apply w-full rounded-md border border-ink-700 bg-ink-850 px-3 py-2 text-sm text-ink-50
-           outline-none transition placeholder:text-ink-500
-           focus:border-brass-500 focus:ring-1 focus:ring-brass-500/40;
+    @apply h-11 w-full rounded-md border border-gray-400 bg-surface px-3 text-base text-gray-1000
+           outline-none transition-colors placeholder:text-gray-600
+           focus:border-gray-600 sm:h-9 sm:text-sm;
+  }
+
+  select.field {
+    @apply cursor-pointer appearance-none bg-[right_0.75rem_center] bg-no-repeat pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23878787' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
   }
 
   .mono {
     @apply font-mono text-xs;
+  }
+
+  /* A single bordered container whose children are separated by hairlines. */
+  .list {
+    @apply divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200;
+  }
+
+  .row {
+    @apply flex items-center justify-between gap-3 bg-surface px-3 py-3 sm:px-4;
+  }
+
+  /* Terminal-style block, straight from skills.sh. */
+  .terminal {
+    @apply overflow-x-auto rounded-lg border border-gray-200 bg-surface p-3 font-mono text-[13px]
+           leading-relaxed text-gray-900 sm:p-4;
+  }
+
+  /*
+   * Block-character banner. Deliberately NOT `--font-mono`: Geist Mono ships no
+   * box-drawing or block-element glyphs, so the browser would substitute them
+   * per-glyph from a different face and the columns would drift apart. These
+   * faces all carry U+2500–259F at a single advance width.
+   */
+  .ascii {
+    font-family: Consolas, "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace;
+    line-height: 1.05;
+    white-space: pre;
+    overflow-x: auto;
+    user-select: none;
+  }
+
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-gray-400
+           bg-gray-100 px-1 font-mono text-[10px] text-gray-900;
+  }
+
+  /*
+   * Masked 1px grid, faded out at the edges. Vercel puts this behind hero
+   * sections; it reads as engineering graph paper rather than decoration.
+   */
+  .grid-fade {
+    background-image:
+      linear-gradient(to right, var(--color-gray-200) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-gray-200) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(ellipse 70% 70% at 30% 0%, #000 10%, transparent 70%);
+    mask-image: radial-gradient(ellipse 70% 70% at 30% 0%, #000 10%, transparent 70%);
   }
 }
 
@@ -89,20 +168,29 @@
  * Buttons are `@utility` rather than plain `@layer components` classes because
  * Tailwind v4 will only let `@apply` reference a real utility — the variants
  * below all build on `btn`, which a component-layer class could not provide.
+ *
+ * Height mirrors `.field`: 44px touch target on mobile, Geist's 36px from `sm`.
  */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium
-         transition disabled:cursor-not-allowed disabled:opacity-40;
+  @apply inline-flex h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium
+         whitespace-nowrap transition-colors outline-none
+         focus-visible:ring-2 focus-visible:ring-gray-600
+         disabled:cursor-not-allowed disabled:opacity-40 sm:h-9;
 }
 
+/* White fill, black text — the Vercel primary. */
 @utility btn-primary {
-  @apply btn bg-brass-400 text-ink-950 hover:bg-brass-300;
+  @apply btn bg-gray-1000 text-bg hover:bg-hi-dim;
+}
+
+@utility btn-secondary {
+  @apply btn border border-gray-400 bg-bg text-gray-1000 hover:border-gray-600 hover:bg-gray-100;
 }
 
 @utility btn-ghost {
-  @apply btn border border-ink-700 text-ink-200 hover:border-ink-600 hover:bg-ink-850;
+  @apply btn text-gray-900 hover:bg-gray-100 hover:text-gray-1000;
 }
 
 @utility btn-danger {
-  @apply btn border border-crimson/40 text-crimson hover:bg-crimson/10;
+  @apply btn border border-red/40 bg-red/5 text-red hover:border-red/70 hover:bg-red/10;
 }

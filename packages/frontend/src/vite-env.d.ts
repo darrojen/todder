@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_VAULT_ADDRESS?: string;
   readonly VITE_DEMO_TOKEN_ADDRESS?: string;
   readonly VITE_BACKEND_URL?: string;
+  /** From https://cloud.reown.com. Absent = the WalletConnect option is hidden. */
+  readonly VITE_WALLETCONNECT_PROJECT_ID?: string;
 }
 
 interface ImportMeta {

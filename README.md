@@ -177,7 +177,29 @@ authorised on-chain.
 npm run dev:frontend
 ```
 
-Open the printed URL and switch your wallet to the local chain (31337) or HSK testnet (133).
+Open the printed URL and hit **Connect**.
+
+#### Wallets
+
+The picker is not a hard-coded list. Every browser-extension wallet that announces itself over
+**EIP-6963** shows up automatically under *Detected*, with the name and icon it published —
+MetaMask, Rabby, Phantom, OKX, Brave, Trust and anything else that implements the standard. Wallets
+that only inject `window.ethereum` without announcing still work through a generic fallback entry.
+
+Two remote options round it out:
+
+| Option | Needs | Covers |
+|---|---|---|
+| Coinbase Wallet | nothing | extension, mobile app, and Coinbase smart wallet |
+| WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` from [cloud.reown.com](https://cloud.reown.com) | phone wallets by QR — Trust, Rainbow, Zerion, MetaMask Mobile, Ledger Live… |
+
+Leave the project id blank and the WalletConnect row is simply hidden; nothing else changes.
+
+HashKey Chain is a custom network, so connecting passes the target chain id in the handshake — your
+wallet is asked to add or switch to chain 133 (or 31337 locally, if you set `VITE_CHAIN_ID`) right
+then, rather than leaving you on Ethereum mainnet reading a "wrong network" banner. If you decline,
+the header shows a **Switch network** button that asks again.
+
 
 ### 6. Verify the whole thing end to end
 

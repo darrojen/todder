@@ -24,8 +24,8 @@ export function Countdown({
   if (!target) {
     return (
       <div>
-        <div className="label mb-0">{label}</div>
-        <div className="font-display text-2xl text-ink-400">—</div>
+        <div className="eyebrow">{label}</div>
+        <div className="mt-1.5 font-mono text-xl text-gray-600 sm:text-2xl">—</div>
       </div>
     );
   }
@@ -36,15 +36,17 @@ export function Countdown({
 
   return (
     <div>
-      <div className="label mb-0">{label}</div>
+      <div className="eyebrow">{label}</div>
       <div
-        className={`font-display text-2xl tabular-nums ${
-          elapsed ? "text-crimson" : urgent ? "text-amber-warn" : "text-ink-50"
+        className={`mt-1.5 font-mono text-xl tabular-nums sm:text-2xl ${
+          elapsed ? "text-red" : urgent ? "text-amber" : "text-gray-1000"
         }`}
       >
         {elapsed ? "elapsed" : formatDuration(remaining)}
       </div>
-      <div className="mono mt-0.5 text-ink-500">{new Date(target * 1000).toLocaleString()}</div>
+      <div className="mt-1 font-mono text-[11px] text-gray-600">
+        {new Date(target * 1000).toLocaleString()}
+      </div>
     </div>
   );
 }

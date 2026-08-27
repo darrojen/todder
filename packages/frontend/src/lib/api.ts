@@ -1,7 +1,11 @@
-const BASE = import.meta.env.VITE_BACKEND_URL ?? "http://localhost:8787";
+import { getSettings, resolveBackendUrl } from "../settings";
 
+/*
+ * Resolved per request, not once at module load: developer mode can repoint the
+ * backend URL at runtime and the next call should honour it without a reload.
+ */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(`${resolveBackendUrl(getSettings())}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
@@ -44,11 +48,18 @@ export interface InitiateResponse {
   mock?: { fullCode: string; parts: Record<string, string | undefined> };
 }
 
+export interface HealthResponse {
+  ok: boolean;
+  mockMode: boolean;
+  relayerConfigured: boolean;
+  relayerAddress: string | null;
+  providers: { twilio: boolean; email: boolean };
+  registryAddress: string | null;
+  vaultAddress: string | null;
+}
+
 export const api = {
-  health: () =>
-    request<{ ok: boolean; mockMode: boolean; relayerConfigured: boolean; relayerAddress: string | null }>(
-      "/health",
-    ),
+  health: () => request<HealthResponse>("/health"),
 
   ownerStatus: (address: string) => request<OwnerStatus>(`/api/owners/${address}`),
 

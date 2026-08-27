@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { formatEther, parseEther } from "viem";
 import {
@@ -9,18 +10,20 @@ import {
   useWriteContract,
 } from "wagmi";
 
+import { ConnectButton } from "../components/ConnectButton";
 import { Countdown } from "../components/Countdown";
 import { StateBadge } from "../components/StateBadge";
-import {
-  NATIVE_ASSET,
-  REGISTRY_ABI,
-  REGISTRY_ADDRESS,
-  VAULT_ABI,
-  VAULT_ADDRESS,
-  contractsConfigured,
-} from "../contracts";
+import { EmptyState } from "../components/EmptyState";
+import { NATIVE_ASSET, REGISTRY_ABI, VAULT_ABI } from "../contracts";
 import { api } from "../lib/api";
-import { bpsToPercent, formatDuration, shortAddress, stateName } from "../lib/format";
+import {
+  bpsToPercent,
+  formatAmount,
+  formatDuration,
+  shortAddress,
+  stateName,
+} from "../lib/format";
+import { useContracts } from "../settings";
 
 export function Dashboard() {
   const { address, isConnected } = useAccount();
@@ -28,10 +31,11 @@ export function Dashboard() {
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [codeStatus, setCodeStatus] = useState<string>();
   const [codeBusy, setCodeBusy] = useState(false);
+  const contracts = useContracts();
 
-  const enabled = Boolean(isConnected && address && contractsConfigured);
-  const registry = { address: REGISTRY_ADDRESS, abi: REGISTRY_ABI } as const;
-  const vault = { address: VAULT_ADDRESS, abi: VAULT_ABI } as const;
+  const enabled = Boolean(isConnected && address && contracts.configured);
+  const registry = { address: contracts.registry.value as `0x${string}`, abi: REGISTRY_ABI } as const;
+  const vault = { address: contracts.vault.value as `0x${string}`, abi: VAULT_ABI } as const;
 
   const { data: rawState, refetch: refetchState } = useReadContract({
     ...registry,
@@ -140,24 +144,25 @@ export function Dashboard() {
 
   if (!isConnected) {
     return (
-      <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="mb-2 text-2xl text-ink-50">Connect your wallet</h1>
-        <p className="text-sm text-ink-300">Your dashboard is tied to your wallet address.</p>
-      </div>
+      <EmptyState
+        title="Connect your wallet"
+        body="Your dashboard is tied to your wallet address."
+        action={<ConnectButton />}
+      />
     );
   }
 
   if (!registered) {
     return (
-      <div className="panel mx-auto max-w-lg p-8 text-center">
-        <h1 className="mb-2 text-2xl text-ink-50">No plan yet</h1>
-        <p className="mb-5 text-sm text-ink-300">
-          This address has no Bequest plan. Create one to start escrowing assets.
-        </p>
-        <Link to="/register" className="btn-primary">
-          Create a plan
-        </Link>
-      </div>
+      <EmptyState
+        title="No plan yet"
+        body="This address has no Bequest plan. Create one to start escrowing assets."
+        action={
+          <Link to="/register" className="btn-primary">
+            Create a plan
+          </Link>
+        }
+      />
     );
   }
 
@@ -165,50 +170,52 @@ export function Dashboard() {
   const distributableAt = Number(deadlines?.[1] ?? 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl text-ink-50">Your plan</h1>
-          <p className="mono mt-1 text-ink-500">{address}</p>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-gray-1000 sm:text-3xl">
+            Your plan
+          </h1>
+          <p className="mt-1.5 truncate font-mono text-xs text-gray-600">{address}</p>
         </div>
         <StateBadge state={state} />
       </header>
 
       {state === "Locked" && (
-        <div className="panel border-amber-warn/40 bg-amber-warn/5 p-4">
-          <h2 className="mb-1 text-sm font-semibold text-amber-warn">Your assets are frozen</h2>
-          <p className="text-xs leading-relaxed text-ink-300">
-            A check-in window elapsed. Withdrawals are blocked until you verify. Check in below — or complete
-            the two-factor code — and everything returns to normal. If the countdown reaches zero, your Kin
-            can claim.
-          </p>
-        </div>
+        <Callout tone="amber" title="Your assets are frozen">
+          A check-in window elapsed. Withdrawals are blocked until you verify. Check in below — or
+          complete the two-factor code — and everything returns to normal. If the countdown reaches
+          zero, your Kin can claim.
+        </Callout>
       )}
 
       {state === "Distributable" && (
-        <div className="panel border-crimson/40 bg-crimson/5 p-4">
-          <h2 className="mb-1 text-sm font-semibold text-crimson">Distribution has opened</h2>
-          <p className="text-xs leading-relaxed text-ink-300">
-            The lock period expired without verification. Your Kin can now claim their shares. This state is
-            final and cannot be reversed.
-          </p>
-        </div>
+        <Callout tone="red" title="Distribution has opened">
+          The lock period expired without verification. Your Kin can now claim their shares. This
+          state is final and cannot be reversed.
+        </Callout>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="panel p-5">
+      {/* ---------------------------------------------------------- metrics */}
+      <div className="grid gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 sm:grid-cols-3">
+        <div className="bg-surface p-4 sm:p-5">
           <Countdown target={checkInDeadline} label="Next check-in due" />
         </div>
-        <div className="panel p-5">
+        <div className="bg-surface p-4 sm:p-5">
           <Countdown target={distributableAt} label="Distribution opens" />
         </div>
-        <div className="panel p-5">
-          <div className="label mb-0">Escrowed (native)</div>
-          <div className="font-display text-2xl tabular-nums text-ink-50">
-            {formatEther(nativeBalance)} <span className="text-sm text-ink-400">HSK</span>
+        <div className="bg-surface p-4 sm:p-5">
+          <div className="eyebrow">Escrowed (native)</div>
+          {/* `break-all` so a long amount wraps inside the tile instead of
+              stretching the grid column past the viewport. */}
+          <div
+            className="mt-1.5 font-mono text-xl break-all tabular-nums text-gray-1000 sm:text-2xl"
+            title={`${formatEther(nativeBalance)} HSK`}
+          >
+            {formatAmount(nativeBalance)} <span className="text-sm text-gray-600">HSK</span>
           </div>
           {plan && (
-            <div className="mono mt-0.5 text-ink-500">
+            <div className="mt-1 font-mono text-[11px] text-gray-600">
               every {formatDuration(Number(plan.checkInInterval))} · lock{" "}
               {formatDuration(Number(plan.lockPeriod))}
             </div>
@@ -216,15 +223,12 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* ------------------------------------------------------- check-in */}
-      <section className="panel p-6">
-        <h2 className="mb-1 text-xl text-ink-50">Prove you're well</h2>
-        <p className="mb-4 text-xs leading-relaxed text-ink-400">
-          The direct check-in is signed by your own wallet and needs no relayer, phone, or email — it always
-          works as long as you hold your keys.
-        </p>
-
-        <div className="flex flex-wrap gap-3">
+      {/* --------------------------------------------------------- check-in */}
+      <Section
+        title="Prove you're well"
+        hint="The direct check-in is signed by your own wallet and needs no relayer, phone, or email — it always works as long as you hold your keys."
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button
             className="btn-primary"
             onClick={handleCheckIn}
@@ -232,7 +236,7 @@ export function Dashboard() {
           >
             {isPending || confirming ? "Working…" : "I'm alive — check in now"}
           </button>
-          <button className="btn-ghost" onClick={handleRequestCode} disabled={codeBusy}>
+          <button className="btn-secondary" onClick={handleRequestCode} disabled={codeBusy}>
             {codeBusy ? "Sending…" : "Send me a 2FA code"}
           </button>
           <Link to="/verify" className="btn-ghost">
@@ -241,38 +245,40 @@ export function Dashboard() {
         </div>
 
         {codeStatus && (
-          <p className="mt-3 rounded-md border border-ink-700 bg-ink-850/60 p-3 text-xs text-ink-200">
+          <p className="mt-4 rounded-md border border-gray-200 bg-gray-100 p-3 font-mono text-xs leading-relaxed break-all text-gray-900">
             {codeStatus}
           </p>
         )}
-      </section>
+      </Section>
 
-      {/* --------------------------------------------------------- assets */}
-      <section className="panel p-6">
-        <h2 className="mb-4 text-xl text-ink-50">Escrowed assets</h2>
+      {/* ----------------------------------------------------------- assets */}
+      <Section title="Escrowed assets">
+        {(assets ?? []).length === 0 ? (
+          <p className="text-sm text-gray-600">Nothing escrowed yet. Deposit below.</p>
+        ) : (
+          <div className="list">
+            {(assets ?? []).map((asset, index) => {
+              const balance = (assetBalances?.[index]?.result as bigint | undefined) ?? 0n;
+              const isNative = asset.toLowerCase() === NATIVE_ASSET;
+              return (
+                <div key={asset} className="row">
+                  <span className="min-w-0 truncate text-sm text-gray-1000">
+                    {isNative ? (
+                      "HSK (native)"
+                    ) : (
+                      <span className="font-mono text-xs">{shortAddress(asset)}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 font-mono text-sm tabular-nums text-gray-1000" title={formatEther(balance)}>
+                    {formatAmount(balance)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
-        <div className="mb-5 space-y-2">
-          {(assets ?? []).length === 0 && (
-            <p className="text-sm text-ink-400">Nothing escrowed yet. Deposit below.</p>
-          )}
-          {(assets ?? []).map((asset, index) => {
-            const balance = (assetBalances?.[index]?.result as bigint | undefined) ?? 0n;
-            const isNative = asset.toLowerCase() === NATIVE_ASSET;
-            return (
-              <div
-                key={asset}
-                className="flex items-center justify-between rounded-md border border-ink-700 bg-ink-850/60 px-4 py-2.5"
-              >
-                <span className="text-sm text-ink-100">
-                  {isNative ? "HSK (native)" : <span className="mono">{shortAddress(asset)}</span>}
-                </span>
-                <span className="tabular-nums text-ink-50">{formatEther(balance)}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="deposit">
               Deposit HSK
@@ -313,41 +319,87 @@ export function Dashboard() {
                 onChange={(e) => setWithdrawAmount(e.target.value)}
               />
               <button
-                className="btn-ghost shrink-0"
+                className="btn-secondary shrink-0"
                 onClick={handleWithdraw}
                 disabled={isPending || confirming || state !== "Active"}
-                title={state !== "Active" ? "Withdrawals are frozen unless the plan is Active" : undefined}
+                title={
+                  state !== "Active" ? "Withdrawals are frozen unless the plan is Active" : undefined
+                }
               >
                 Withdraw
               </button>
             </div>
             {state !== "Active" && (
-              <p className="mt-1 text-[11px] text-amber-warn">Frozen — withdrawals need an Active plan.</p>
+              <p className="mt-2 text-[11px] text-amber">
+                Frozen — withdrawals need an Active plan.
+              </p>
             )}
           </div>
         </div>
 
-        {txError && <p className="mt-3 text-sm text-crimson">{txError.message}</p>}
-      </section>
+        {txError && <p className="mt-4 text-xs leading-relaxed text-red">{txError.message}</p>}
+      </Section>
 
-      {/* ------------------------------------------------------------ kin */}
-      <section className="panel p-6">
-        <h2 className="mb-4 text-xl text-ink-50">Beneficiaries</h2>
-        <div className="space-y-2">
+      {/* -------------------------------------------------------------- kin */}
+      <Section
+        title="Beneficiaries"
+        hint="Beneficiaries and timing can only be changed while the plan is Active."
+      >
+        <div className="list">
           {(kin ?? []).map((entry) => (
-            <div
-              key={entry.account}
-              className="flex items-center justify-between rounded-md border border-ink-700 bg-ink-850/60 px-4 py-2.5"
-            >
-              <span className="mono text-ink-200">{entry.account}</span>
-              <span className="text-sm font-medium text-brass-400">{bpsToPercent(entry.sharesBps)}</span>
+            <div key={entry.account} className="row">
+              <span className="min-w-0 truncate font-mono text-xs text-gray-900">
+                {entry.account}
+              </span>
+              <span className="shrink-0 font-mono text-sm tabular-nums text-gray-1000">
+                {bpsToPercent(entry.sharesBps)}
+              </span>
             </div>
           ))}
         </div>
-        <p className="mt-3 text-[11px] text-ink-500">
-          Beneficiaries and timing can only be changed while the plan is Active.
-        </p>
-      </section>
+      </Section>
+    </div>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <div className="mb-4">
+        <h2 className="text-sm font-medium text-gray-1000">{title}</h2>
+        {hint && <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-gray-600">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const TONES = {
+  amber: "border-amber/25 bg-amber/[0.04] text-amber",
+  red: "border-red/25 bg-red/[0.04] text-red",
+} as const;
+
+function Callout({
+  tone,
+  title,
+  children,
+}: {
+  tone: keyof typeof TONES;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`rounded-lg border p-4 ${TONES[tone]}`}>
+      <h2 className="mb-1.5 text-sm font-medium">{title}</h2>
+      <p className="text-xs leading-relaxed text-gray-900">{children}</p>
     </div>
   );
 }

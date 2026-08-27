@@ -38,10 +38,11 @@ export const ERC20_ABI = parseAbi([
   "function symbol() view returns (string)",
 ]);
 
-export const REGISTRY_ADDRESS = (import.meta.env.VITE_REGISTRY_ADDRESS ?? "") as `0x${string}`;
-export const VAULT_ADDRESS = (import.meta.env.VITE_VAULT_ADDRESS ?? "") as `0x${string}`;
-export const DEMO_TOKEN_ADDRESS = (import.meta.env.VITE_DEMO_TOKEN_ADDRESS ?? "") as `0x${string}`;
-
 export const NATIVE_ASSET = "0x0000000000000000000000000000000000000000" as const;
 
-export const contractsConfigured = Boolean(REGISTRY_ADDRESS && VAULT_ADDRESS);
+/**
+ * Addresses are *not* exported from here any more. They can be overridden at
+ * runtime in developer mode, and per chain, so a module-level constant would go
+ * stale the moment you switched networks. Use `useContracts()` from
+ * `settings.ts` instead — it resolves the override, then the env value.
+ */
