@@ -32,6 +32,7 @@ packages/frontend/*.tsbuildinfo
 # logs
 *.log
 npm-debug.log*
+.claude
 
 # editors / os
 .DS_Store
